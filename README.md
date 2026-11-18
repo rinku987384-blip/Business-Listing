@@ -10,6 +10,13 @@ Install dependencies with `npm install`, then run `npm run dev` and open the loc
 
 Run `npm run build` to create a production build in `dist/`.
 
+## Deploy to GitHub Pages
+
+The `Deploy to GitHub Pages` workflow builds and publishes the site when changes are pushed to `main`.
+In the repository's **Settings → Pages**, set the build and deployment source to **GitHub Actions**.
+After the first successful workflow run, the site will be available at
+[`https://rinku987384-blip.github.io/Business-Listing/`](https://rinku987384-blip.github.io/Business-Listing/).
+
 ## Supabase database setup
 
 The initial PostgreSQL schema, indexes, starter categories, auth profile trigger, and Row Level Security policies are in

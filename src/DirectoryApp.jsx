@@ -30,7 +30,14 @@ const Icon = ({ name }) => {
 };
 
 export default function DirectoryApp() {
-  const [route, setRoute] = useState(window.location.pathname);
+  const basePath = import.meta.env.BASE_URL === '/' ? '' : import.meta.env.BASE_URL.replace(/\/$/, '');
+  const toAppHref = (path) => basePath ? `${basePath}/#${path}` : path;
+  const getAppRoute = () => {
+    if (basePath && window.location.hash.startsWith('#/')) return window.location.hash.slice(1);
+    const pathname = window.location.pathname;
+    return basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) || '/' : pathname;
+  };
+  const [route, setRoute] = useState(getAppRoute);
   const [businesses, setBusinesses] = useState(() => {
     const stored = readStorage(storageKeys.businesses, starterBusinesses);
     const refreshed = stored.map((item) => {
@@ -46,15 +53,15 @@ export default function DirectoryApp() {
   const [location, setLocation] = useState('');
   const [toast, setToast] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [detailId, setDetailId] = useState(() => Number(window.location.pathname.split('/')[2]) || null);
+  const [detailId, setDetailId] = useState(() => Number(getAppRoute().split('/')[2]) || null);
   const [adminStatus, setAdminStatus] = useState('All statuses');
 
-  const navigate = (path) => { window.history.pushState({}, '', path); setRoute(path); setMobileNavOpen(false); window.scrollTo(0, 0); };
-  React.useEffect(() => { const onPop = () => setRoute(window.location.pathname); window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop); }, []);
+  const navigate = (path) => { window.history.pushState({}, '', toAppHref(path)); setRoute(path); setMobileNavOpen(false); window.scrollTo(0, 0); };
+  React.useEffect(() => { const onPop = () => setRoute(getAppRoute()); window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop); }, []);
   React.useEffect(() => { localStorage.setItem(storageKeys.businesses, JSON.stringify(businesses)); }, [businesses]);
   React.useEffect(() => { localStorage.setItem(storageKeys.user, JSON.stringify(user)); }, [user]);
   React.useEffect(() => { localStorage.setItem(storageKeys.saved, JSON.stringify(saved)); }, [saved]);
-  const link = (path, label, className = '') => <a className={className} href={path} onClick={(event) => { event.preventDefault(); navigate(path); }}>{label}</a>;
+  const link = (path, label, className = '') => <a className={className} href={toAppHref(path)} onClick={(event) => { event.preventDefault(); navigate(path); }}>{label}</a>;
   const filtered = useMemo(() => businesses.filter((item) => (category === 'All businesses' || item.category === category) && `${item.name} ${item.category} ${item.area}`.toLowerCase().includes(search.toLowerCase()) && (!location.trim() || item.area.toLowerCase().includes(location.trim().toLowerCase()))), [businesses, category, search, location]);
   const featured = [...filtered].sort((first, second) => Number([7, 8].includes(second.id)) - Number([7, 8].includes(first.id)));
   const showToast = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000); };
@@ -62,7 +69,7 @@ export default function DirectoryApp() {
   const currentBusiness = businesses.find((item) => item.id === detailId) || businesses[0];
   const routeName = route.split('/').filter(Boolean)[0] || 'home';
   const navItems = [{ path: '/', label: 'Home', icon: 'home' }, { path: '/businesses', label: 'Businesses', icon: 'store' }, { path: '/dashboard', label: 'Dashboard', icon: 'user' }, { path: '/add-business', label: 'Add Business', icon: 'plus' }, { path: '/profile', label: 'Profile', icon: 'user' }, { path: '/admin', label: 'Admin Panel', icon: 'shield' }, { path: '/logout', label: 'Logout', icon: 'back' }];
-  const navLink = (item) => <a href={item.path} key={`${item.path}-${item.label}`} onClick={(event) => { event.preventDefault(); if (item.path === '/logout') { setUser(null); navigate('/'); showToast('You have been logged out.'); } else navigate(item.path); }} className={`side-link ${routeName === (item.path === '/' ? 'home' : item.path.slice(1)) ? 'side-link-active' : ''}`}><Icon name={item.icon}/><span>{item.label}</span>{item.path === '/admin' && <span className="nav-badge">{businesses.filter((business) => business.status === 'Pending').length}</span>}</a>;
+  const navLink = (item) => <a href={toAppHref(item.path)} key={`${item.path}-${item.label}`} onClick={(event) => { event.preventDefault(); if (item.path === '/logout') { setUser(null); navigate('/'); showToast('You have been logged out.'); } else navigate(item.path); }} className={`side-link ${routeName === (item.path === '/' ? 'home' : item.path.slice(1)) ? 'side-link-active' : ''}`}><Icon name={item.icon}/><span>{item.label}</span>{item.path === '/admin' && <span className="nav-badge">{businesses.filter((business) => business.status === 'Pending').length}</span>}</a>;
 
   const directoryGrid = (list = filtered) => list.length ? <div className="directory-grid">{list.map((business) => <BusinessCard key={business.id} business={business} isSaved={saved.includes(business.id)} onToggleSaved={toggleSaved} onView={(item) => { setDetailId(item.id); navigate(`/business/${item.id}`); }}/>)}</div> : <div className="empty-panel"><span>⌕</span><h3>No businesses found</h3><p>Try another name or category to find what you’re looking for.</p></div>;
 
@@ -126,9 +133,9 @@ export default function DirectoryApp() {
   const authRoute = routeName === 'login' || routeName === 'signup';
 
   return <div className={`app-layout ${authRoute ? 'auth-route' : ''}`}>
-    {!authRoute && <aside id="mobile-navigation" className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}><a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a><div className="sidebar-caption">DISCOVER</div><nav className="sidebar-nav">{navItems.map(navLink)}</nav><div className="sidebar-bottom"><div className="sidebar-community"><span>✳</span><b>Love local?</b><p>Help your neighbours find a new favourite.</p><button onClick={() => navigate('/add-business')}>Add your business →</button></div><div className="sidebar-account"><span className="avatar">{user?.name?.[0]?.toUpperCase() || 'N'}</span><div><b>{user?.name || 'Neighbour'}</b><small>{user ? 'Local member' : 'Guest account'}</small></div><button title={user ? 'Sign out' : 'Sign in'} onClick={() => user ? (setUser(null), showToast('Signed out.')) : navigate('/login')}>···</button></div></div></aside>}
+    {!authRoute && <aside id="mobile-navigation" className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}><a className="brand" href={toAppHref('/')} onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a><div className="sidebar-caption">DISCOVER</div><nav className="sidebar-nav">{navItems.map(navLink)}</nav><div className="sidebar-bottom"><div className="sidebar-community"><span>✳</span><b>Love local?</b><p>Help your neighbours find a new favourite.</p><button onClick={() => navigate('/add-business')}>Add your business →</button></div><div className="sidebar-account"><span className="avatar">{user?.name?.[0]?.toUpperCase() || 'N'}</span><div><b>{user?.name || 'Neighbour'}</b><small>{user ? 'Local member' : 'Guest account'}</small></div><button title={user ? 'Sign out' : 'Sign in'} onClick={() => user ? (setUser(null), showToast('Signed out.')) : navigate('/login')}>···</button></div></div></aside>}
     {mobileNavOpen && <button className="mobile-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}/>}
-    <main className="app-main">{!authRoute && <header className="app-header"><button className="mobile-menu-toggle" type="button" onClick={() => setMobileNavOpen((open) => !open)} aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} aria-controls="mobile-navigation"><span className={`menu-glyph ${mobileNavOpen ? 'menu-glyph-open' : ''}`} aria-hidden="true"><i/><i/><i/></span></button><div className="breadcrumb"><span>Nearwise</span><b>/</b><strong>{routeName === 'home' ? 'Home' : routeName === 'business' ? 'Business details' : routeName.split('-').map((word) => word[0].toUpperCase()+word.slice(1)).join(' ')}</strong></div><div className="header-right">{link('/businesses', <><Icon name="search"/> Explore</>, 'header-explore')}<span className="header-divider"/>{link('/login', 'Sign in', 'header-signin')}{link('/signup', 'Create account', 'header-signup')}</div></header>}{authRoute && <header className="auth-topbar"><a className="brand" href="/" onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a>{link('/', '← Back to directory', 'auth-back')}</header>}<div className="page-content">{content}</div>{!authRoute && <footer className="app-footer"><span>© 2026 Nearwise</span><span>Closer places. Better days. <b>♥</b></span></footer>}</main>
+    <main className="app-main">{!authRoute && <header className="app-header"><button className="mobile-menu-toggle" type="button" onClick={() => setMobileNavOpen((open) => !open)} aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} aria-controls="mobile-navigation"><span className={`menu-glyph ${mobileNavOpen ? 'menu-glyph-open' : ''}`} aria-hidden="true"><i/><i/><i/></span></button><div className="breadcrumb"><span>Nearwise</span><b>/</b><strong>{routeName === 'home' ? 'Home' : routeName === 'business' ? 'Business details' : routeName.split('-').map((word) => word[0].toUpperCase()+word.slice(1)).join(' ')}</strong></div><div className="header-right">{link('/businesses', <><Icon name="search"/> Explore</>, 'header-explore')}<span className="header-divider"/>{link('/login', 'Sign in', 'header-signin')}{link('/signup', 'Create account', 'header-signup')}</div></header>}{authRoute && <header className="auth-topbar"><a className="brand" href={toAppHref('/')} onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a>{link('/', '← Back to directory', 'auth-back')}</header>}<div className="page-content">{content}</div>{!authRoute && <footer className="app-footer"><span>© 2026 Nearwise</span><span>Closer places. Better days. <b>♥</b></span></footer>}</main>
     {toast && <div className="toast-message" role="status">✳ &nbsp;{toast}</div>}
   </div>;
 }
