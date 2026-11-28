@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://rinku987384-blip.github.io/Business-Listing/sitemap.xml

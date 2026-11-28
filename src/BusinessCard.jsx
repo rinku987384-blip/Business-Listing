@@ -10,7 +10,7 @@ function ArrowIcon() {
 
 export default function BusinessCard({ business, isSaved = false, onToggleSaved, onView }) {
   const rating = Number.isInteger(business.rating) ? `${business.rating}.0` : business.rating;
-  const city = business.area.split(',')[1]?.trim() || business.area;
+  const city = business.locationLabel || business.city || business.area.split(',')[1]?.trim() || business.area;
 
   return (
     <article className="directory-card">

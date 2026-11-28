@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
 
-const categories = ['Restaurant', 'Hotel', 'Hospital', 'Salon', 'IT Company', 'School', 'Gym', 'Lawyer', 'Other'];
+const categories = ['Restaurant', 'Cafe', 'Hotel & travel', 'Healthcare', 'Beauty & wellness', 'Home services', 'Retail & shopping', 'IT & software', 'Professional services', 'Education', 'Fitness & sports', 'Automotive', 'Finance & insurance', 'Real estate', 'Arts & entertainment', 'Other'];
 
 export default function AddBusinessPage({ user, onSubmit, onBack }) {
   const formRef = useRef(null);
@@ -23,15 +23,15 @@ export default function AddBusinessPage({ user, onSubmit, onBack }) {
     const values = readForm();
     onSubmit({
       id: Date.now(), name: values.name, category: values.category,
-      area: [values.city, values.state].filter(Boolean).join(', '), locationLabel: [values.city, values.state, values.country].filter(Boolean).join(', '),
-      address: values.address, pincode: values.pincode, rating: 0, reviews: 0, price: '₹₹', tag: 'New listing', tint: 'sage', emoji: '✳', open: true,
+      city: values.city, area: [values.city, values.state, values.country].filter(Boolean).join(', '), locationLabel: [values.city, values.state, values.country].filter(Boolean).join(', '),
+      address: values.address, pincode: values.pincode, country: values.country, rating: 0, reviews: 0, price: '₹₹', tag: 'New listing', tint: 'sage', emoji: '✳', open: true,
       description: values.description, phone: values.phone, email: values.email, website: values.website || 'XXXXX', owner: user?.name || values.ownerName || 'Neighbour', status: 'Pending',
     });
   }
 
   return <section className="content-section page-section">
     <button className="back-link" onClick={onBack}>← Back to dashboard</button>
-    <div className="form-page-heading"><span className="section-label">BUSINESS OWNER WORKSPACE</span><h1>Add Business</h1><p>Share your business with the local community. New listings are reviewed before publishing.</p></div>
+    <div className="form-page-heading"><span className="section-label">BUSINESS OWNER WORKSPACE</span><h1>List your business</h1><p>Add your business from anywhere in the world. Listings are reviewed before they appear in the directory.</p></div>
     <form className="business-form owner-business-form" ref={formRef} onSubmit={submit}>
       <div className="form-section-title"><span>01</span><div><h2>Business information</h2><p>Tell customers what makes your business special.</p></div></div>
       <div className="form-grid">
@@ -44,15 +44,16 @@ export default function AddBusinessPage({ user, onSubmit, onBack }) {
       </div>
       <div className="form-section-title form-second-title"><span>02</span><div><h2>Business location</h2><p>Help nearby customers find you.</p></div></div>
       <div className="form-grid">
-        <label>Country<input name="country" required defaultValue="India" placeholder="Country"/></label>
-        <label>State<input name="state" required placeholder="State"/></label>
-        <label>City<input name="city" required placeholder="City"/></label>
-        <label>Pincode<input name="pincode" required inputMode="numeric" pattern="[0-9]{6}" placeholder="6-digit pincode"/></label>
+        <label>Country<input name="country" autoComplete="country-name" required placeholder="e.g. India, United States"/></label>
+        <label>State / province<input name="state" autoComplete="address-level1" placeholder="Optional"/></label>
+        <label>City<input name="city" autoComplete="address-level2" required placeholder="City"/></label>
+        <label>Postal code<input name="pincode" autoComplete="postal-code" placeholder="Optional"/></label>
         <label className="span-two">Address<input name="address" required placeholder="Street, building, locality"/></label>
         {!user && <label className="span-two">Your Name<input name="ownerName" required placeholder="Business owner name"/></label>}
       </div>
-      <div className="form-submit-row"><span>✳ &nbsp;Your listing will be marked Pending until it is approved.</span><div className="form-actions"><button className="outline-button" type="button" onClick={openPreview}>Preview</button><button className="primary-button" type="submit">Submit Business <span>→</span></button></div></div>
+      <div className="form-submit-row"><span>✳ &nbsp;Your listing will be reviewed before publishing.</span><div className="form-actions"><button className="outline-button" type="button" onClick={openPreview}>Preview</button><button className="primary-button" type="submit">Submit Business <span>→</span></button></div></div>
     </form>
-    {showPreview && preview && <div className="preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPreview(false); }}><section className="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"><button className="preview-close" onClick={() => setShowPreview(false)} aria-label="Close preview">×</button><span className="section-label">LISTING PREVIEW</span><h2 id="preview-title">{preview.name}</h2><p className="preview-category">{preview.category}</p><p>{preview.description}</p><div className="preview-data"><span>☎ {preview.phone}</span><span>✉ {preview.email}</span><span>⌖ {[preview.address, preview.city, preview.state, preview.pincode].filter(Boolean).join(', ')}</span></div><div className="form-actions"><button className="outline-button" onClick={() => setShowPreview(false)}>Edit details</button><button className="primary-button" onClick={() => formRef.current.requestSubmit()}>Submit Business →</button></div></section></div>}
+    <p className="demo-note">Local demo: submissions are saved only in this browser. A shared worldwide directory needs an online database.</p>
+    {showPreview && preview && <div className="preview-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowPreview(false); }}><section className="preview-modal" role="dialog" aria-modal="true" aria-labelledby="preview-title"><button className="preview-close" onClick={() => setShowPreview(false)} aria-label="Close preview">×</button><span className="section-label">LISTING PREVIEW</span><h2 id="preview-title">{preview.name}</h2><p className="preview-category">{preview.category}</p><p>{preview.description}</p><div className="preview-data"><span>☎ {preview.phone}</span><span>✉ {preview.email}</span><span>⌖ {[preview.address, preview.city, preview.state, preview.pincode, preview.country].filter(Boolean).join(', ')}</span></div><div className="form-actions"><button className="outline-button" onClick={() => setShowPreview(false)}>Edit details</button><button className="primary-button" onClick={() => formRef.current.requestSubmit()}>Submit Business →</button></div></section></div>}
   </section>;
 }

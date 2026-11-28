@@ -62,7 +62,13 @@ export default function DirectoryApp() {
   React.useEffect(() => { localStorage.setItem(storageKeys.user, JSON.stringify(user)); }, [user]);
   React.useEffect(() => { localStorage.setItem(storageKeys.saved, JSON.stringify(saved)); }, [saved]);
   const link = (path, label, className = '') => <a className={className} href={toAppHref(path)} onClick={(event) => { event.preventDefault(); navigate(path); }}>{label}</a>;
-  const filtered = useMemo(() => businesses.filter((item) => (category === 'All businesses' || item.category === category) && `${item.name} ${item.category} ${item.area}`.toLowerCase().includes(search.toLowerCase()) && (!location.trim() || item.area.toLowerCase().includes(location.trim().toLowerCase()))), [businesses, category, search, location]);
+  const filtered = useMemo(() => businesses.filter((item) => {
+    if (item.status !== 'Approved') return false;
+    const searchableText = `${item.name} ${item.category} ${item.area} ${item.locationLabel || ''}`.toLowerCase();
+    const matchesSearch = searchableText.includes(search.trim().toLowerCase());
+    const matchesLocation = !location.trim() || `${item.area} ${item.locationLabel || ''}`.toLowerCase().includes(location.trim().toLowerCase());
+    return (category === 'All businesses' || item.category === category) && matchesSearch && matchesLocation;
+  }), [businesses, category, search, location]);
   const featured = [...filtered].sort((first, second) => Number([7, 8].includes(second.id)) - Number([7, 8].includes(first.id)));
   const showToast = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000); };
   const toggleSaved = (id) => setSaved((old) => old.includes(id) ? old.filter((value) => value !== id) : [...old, id]);
@@ -127,7 +133,7 @@ export default function DirectoryApp() {
   else if (routeName === 'signup') content = <AccountFormPage signup/>;
   else if (routeName === 'dashboard') content = <DashboardOverview businesses={businesses} user={user} saved={saved} search={search} setSearch={setSearch} navigate={navigate} setDetailId={setDetailId} onToggleSaved={toggleSaved}/>;
   else if (routeName === 'profile') content = <ProfilePage user={user} onSave={(nextUser) => { setUser(nextUser); showToast('Profile updated.'); }} onLogout={() => { setUser(null); navigate('/'); showToast('You have been logged out.'); }}/>;
-  else if (routeName === 'add-business') content = <AddBusinessFormPage user={user} onBack={() => navigate('/dashboard')} onSubmit={(business) => { setBusinesses((items) => [business, ...items]); showToast('Business submitted for approval.'); navigate('/dashboard'); }}/>;
+  else if (routeName === 'add-business') content = <AddBusinessFormPage user={user} onBack={() => navigate('/dashboard')} onSubmit={(business) => { setBusinesses((items) => [business, ...items]); if (!user) setUser({ name: business.owner, email: business.email }); showToast('Business submitted for approval.'); navigate('/dashboard'); }}/>;
   else if (routeName === 'admin') content = <AdminPanel businesses={businesses} setBusinesses={setBusinesses} navigate={navigate} showToast={showToast}/>;
   else content = <HomePage/>;
   const authRoute = routeName === 'login' || routeName === 'signup';
