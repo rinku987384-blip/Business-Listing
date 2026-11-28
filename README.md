@@ -17,6 +17,14 @@ In the repository's **Settings → Pages**, set the build and deployment source 
 After the first successful workflow run, the site will be available at
 [`https://rinku987384-blip.github.io/Business-Listing/`](https://rinku987384-blip.github.io/Business-Listing/).
 
+## Deploy to Render
+
+The `render.yaml` Blueprint config creates a free Render static site, builds with `npm ci && npm run build`, and serves the Vite app with SPA route fallback.
+In Render, choose **New → Blueprint**, connect this GitHub repository, and apply the blueprint. The configured public URL is
+[`https://nearwise-business-directory.onrender.com/`](https://nearwise-business-directory.onrender.com/).
+If Render assigns a different URL, update the canonical URL and sitemap in `index.html`, `public/robots.txt`, and `public/sitemap.xml`.
+After deployment, add the site to Google Search Console and submit `/sitemap.xml`; search indexing can take time.
+
 ## Supabase database setup
 
 The initial PostgreSQL schema, indexes, starter categories, auth profile trigger, and Row Level Security policies are in
@@ -38,4 +46,4 @@ The migration creates the database structure and access policies; it does not ye
 
 ## Notes
 
-Listings and prototype account data are stored in this browser's local storage. Replace this demo storage with an API/database and add secure authentication/authorization before production use.
+Listings and prototype account data are stored in this browser's local storage. A live Render deployment makes the site public, but visitor-submitted listings are not shared across browsers until the app is connected to its database and authentication backend.

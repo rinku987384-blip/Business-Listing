@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://rinku987384-blip.github.io/Business-Listing/sitemap.xml
+Sitemap: https://nearwise-business-directory.onrender.com/sitemap.xml
