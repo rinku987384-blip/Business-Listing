@@ -4,6 +4,7 @@ import AddBusinessFormPage from './AddBusinessPage.jsx';
 import AdminPanel from './AdminPanel.jsx';
 import ProfilePage from './ProfilePage.jsx';
 import DashboardOverview from './DashboardOverview.jsx';
+import { supabase } from './supabaseClient.js';
 import './directory.css';
 
 const starterBusinesses = [
@@ -46,7 +47,7 @@ export default function DirectoryApp() {
     });
     return [...refreshed, ...starterBusinesses.filter((seed) => !stored.some((item) => item.id === seed.id))];
   });
-  const [user, setUser] = useState(() => readStorage(storageKeys.user, null));
+  const [user, setUser] = useState(() => supabase ? null : readStorage(storageKeys.user, null));
   const [saved, setSaved] = useState(() => readStorage(storageKeys.saved, []));
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('All businesses');
@@ -61,6 +62,32 @@ export default function DirectoryApp() {
   React.useEffect(() => { localStorage.setItem(storageKeys.businesses, JSON.stringify(businesses)); }, [businesses]);
   React.useEffect(() => { localStorage.setItem(storageKeys.user, JSON.stringify(user)); }, [user]);
   React.useEffect(() => { localStorage.setItem(storageKeys.saved, JSON.stringify(saved)); }, [saved]);
+  React.useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    const applySession = (session) => {
+      if (!active) return;
+      const authUser = session?.user;
+      setUser(authUser ? {
+        name: authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Neighbour',
+        email: authUser.email || '',
+        id: authUser.id,
+      } : null);
+    };
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => applySession(session));
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) {
+        setToast(`Could not restore your sign-in: ${error.message}`);
+        return;
+      }
+      applySession(data.session);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
   const link = (path, label, className = '') => <a className={className} href={toAppHref(path)} onClick={(event) => { event.preventDefault(); navigate(path); }}>{label}</a>;
   const filtered = useMemo(() => businesses.filter((item) => {
     if (item.status !== 'Approved') return false;
@@ -71,11 +98,37 @@ export default function DirectoryApp() {
   }), [businesses, category, search, location]);
   const featured = [...filtered].sort((first, second) => Number([7, 8].includes(second.id)) - Number([7, 8].includes(first.id)));
   const showToast = (message) => { setToast(message); window.setTimeout(() => setToast(''), 3000); };
+  const signInWithGoogle = async () => {
+    if (!supabase) {
+      showToast('Google sign-in needs VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+      return;
+    }
+    const redirectTo = basePath
+      ? `${window.location.origin}${basePath}/#/dashboard`
+      : `${window.location.origin}/dashboard`;
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+    if (error) showToast(`Google sign-in failed: ${error.message}`);
+  };
+  const handleLogout = async () => {
+    if (supabase) {
+      const { error } = await supabase.auth.signOut();
+      if (error) {
+        showToast(`Could not sign out: ${error.message}`);
+        return;
+      }
+    }
+    setUser(null);
+    navigate('/');
+    showToast('You have been logged out.');
+  };
   const toggleSaved = (id) => setSaved((old) => old.includes(id) ? old.filter((value) => value !== id) : [...old, id]);
   const currentBusiness = businesses.find((item) => item.id === detailId) || businesses[0];
   const routeName = route.split('/').filter(Boolean)[0] || 'home';
   const navItems = [{ path: '/', label: 'Home', icon: 'home' }, { path: '/businesses', label: 'Businesses', icon: 'store' }, { path: '/dashboard', label: 'Dashboard', icon: 'user' }, { path: '/add-business', label: 'Add Business', icon: 'plus' }, { path: '/profile', label: 'Profile', icon: 'user' }, { path: '/admin', label: 'Admin Panel', icon: 'shield' }, { path: '/logout', label: 'Logout', icon: 'back' }];
-  const navLink = (item) => <a href={toAppHref(item.path)} key={`${item.path}-${item.label}`} onClick={(event) => { event.preventDefault(); if (item.path === '/logout') { setUser(null); navigate('/'); showToast('You have been logged out.'); } else navigate(item.path); }} className={`side-link ${routeName === (item.path === '/' ? 'home' : item.path.slice(1)) ? 'side-link-active' : ''}`}><Icon name={item.icon}/><span>{item.label}</span>{item.path === '/admin' && <span className="nav-badge">{businesses.filter((business) => business.status === 'Pending').length}</span>}</a>;
+  const navLink = (item) => <a href={toAppHref(item.path)} key={`${item.path}-${item.label}`} onClick={(event) => { event.preventDefault(); if (item.path === '/logout') handleLogout(); else navigate(item.path); }} className={`side-link ${routeName === (item.path === '/' ? 'home' : item.path.slice(1)) ? 'side-link-active' : ''}`}><Icon name={item.icon}/><span>{item.label}</span>{item.path === '/admin' && <span className="nav-badge">{businesses.filter((business) => business.status === 'Pending').length}</span>}</a>;
 
   const directoryGrid = (list = filtered) => list.length ? <div className="directory-grid">{list.map((business) => <BusinessCard key={business.id} business={business} isSaved={saved.includes(business.id)} onToggleSaved={toggleSaved} onView={(item) => { setDetailId(item.id); navigate(`/business/${item.id}`); }}/>)}</div> : <div className="empty-panel"><span>⌕</span><h3>No businesses found</h3><p>Try another name or category to find what you’re looking for.</p></div>;
 
@@ -96,7 +149,7 @@ export default function DirectoryApp() {
     <label>Password<input name="password" type="password" required minLength="6" placeholder="Enter password" autoComplete={signup ? 'new-password' : 'current-password'}/></label>
     {signup && <label>Confirm Password<input name="confirmPassword" type="password" required minLength="6" placeholder="Confirm password" autoComplete="new-password" onChange={(event) => event.currentTarget.setCustomValidity('')}/></label>}
     <button className="primary-button full-button" type="submit">{signup ? 'Create Account' : 'Login'} <span>→</span></button>
-  </form><div className="auth-switch">{signup ? <>Already have an account? {link('/login', 'Login')}</> : <>Don’t have an account? {link('/signup', 'Create Account')}</>}</div><div className="demo-note">Demo mode: account details stay in this browser.</div></div></div></section>;
+  </form><div className="auth-switch">{signup ? <>Already have an account? {link('/login', 'Login')}</> : <>Don’t have an account? {link('/signup', 'Create Account')}</>}</div><div className="auth-switch">or continue with</div><button className="outline-button full-button" type="button" onClick={signInWithGoogle}>Continue with Google</button>{!supabase && <div className="demo-note">Google sign-in requires Supabase URL and public anon key configuration.</div>}</div></div></section>;
 
   const ExpandedBusinessDetailsPage = () => {
     const services = currentBusiness.services || [currentBusiness.tag || currentBusiness.category];
@@ -132,14 +185,14 @@ export default function DirectoryApp() {
   else if (routeName === 'login') content = <AccountFormPage/>;
   else if (routeName === 'signup') content = <AccountFormPage signup/>;
   else if (routeName === 'dashboard') content = <DashboardOverview businesses={businesses} user={user} saved={saved} search={search} setSearch={setSearch} navigate={navigate} setDetailId={setDetailId} onToggleSaved={toggleSaved}/>;
-  else if (routeName === 'profile') content = <ProfilePage user={user} onSave={(nextUser) => { setUser(nextUser); showToast('Profile updated.'); }} onLogout={() => { setUser(null); navigate('/'); showToast('You have been logged out.'); }}/>;
+  else if (routeName === 'profile') content = <ProfilePage user={user} onSave={(nextUser) => { setUser(nextUser); showToast('Profile updated.'); }} onLogout={handleLogout}/>;
   else if (routeName === 'add-business') content = <AddBusinessFormPage user={user} onBack={() => navigate('/dashboard')} onSubmit={(business) => { setBusinesses((items) => [business, ...items]); if (!user) setUser({ name: business.owner, email: business.email }); showToast('Business submitted for approval.'); navigate('/dashboard'); }}/>;
   else if (routeName === 'admin') content = <AdminPanel businesses={businesses} setBusinesses={setBusinesses} navigate={navigate} showToast={showToast}/>;
   else content = <HomePage/>;
   const authRoute = routeName === 'login' || routeName === 'signup';
 
   return <div className={`app-layout ${authRoute ? 'auth-route' : ''}`}>
-    {!authRoute && <aside id="mobile-navigation" className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}><a className="brand" href={toAppHref('/')} onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a><div className="sidebar-caption">DISCOVER</div><nav className="sidebar-nav">{navItems.map(navLink)}</nav><div className="sidebar-bottom"><div className="sidebar-community"><span>✳</span><b>Love local?</b><p>Help your neighbours find a new favourite.</p><button onClick={() => navigate('/add-business')}>Add your business →</button></div><div className="sidebar-account"><span className="avatar">{user?.name?.[0]?.toUpperCase() || 'N'}</span><div><b>{user?.name || 'Neighbour'}</b><small>{user ? 'Local member' : 'Guest account'}</small></div><button title={user ? 'Sign out' : 'Sign in'} onClick={() => user ? (setUser(null), showToast('Signed out.')) : navigate('/login')}>···</button></div></div></aside>}
+    {!authRoute && <aside id="mobile-navigation" className={`sidebar ${mobileNavOpen ? 'sidebar-open' : ''}`}><a className="brand" href={toAppHref('/')} onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a><div className="sidebar-caption">DISCOVER</div><nav className="sidebar-nav">{navItems.map(navLink)}</nav><div className="sidebar-bottom"><div className="sidebar-community"><span>✳</span><b>Love local?</b><p>Help your neighbours find a new favourite.</p><button onClick={() => navigate('/add-business')}>Add your business →</button></div><div className="sidebar-account"><span className="avatar">{user?.name?.[0]?.toUpperCase() || 'N'}</span><div><b>{user?.name || 'Neighbour'}</b><small>{user ? 'Local member' : 'Guest account'}</small></div><button title={user ? 'Sign out' : 'Sign in'} onClick={() => user ? handleLogout() : navigate('/login')}>···</button></div></div></aside>}
     {mobileNavOpen && <button className="mobile-nav-backdrop" type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}/>}
     <main className="app-main">{!authRoute && <header className="app-header"><button className="mobile-menu-toggle" type="button" onClick={() => setMobileNavOpen((open) => !open)} aria-label={mobileNavOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileNavOpen} aria-controls="mobile-navigation"><span className={`menu-glyph ${mobileNavOpen ? 'menu-glyph-open' : ''}`} aria-hidden="true"><i/><i/><i/></span></button><div className="breadcrumb"><span>Nearwise</span><b>/</b><strong>{routeName === 'home' ? 'Home' : routeName === 'business' ? 'Business details' : routeName.split('-').map((word) => word[0].toUpperCase()+word.slice(1)).join(' ')}</strong></div><div className="header-right">{link('/businesses', <><Icon name="search"/> Explore</>, 'header-explore')}<span className="header-divider"/>{link('/login', 'Sign in', 'header-signin')}{link('/signup', 'Create account', 'header-signup')}</div></header>}{authRoute && <header className="auth-topbar"><a className="brand" href={toAppHref('/')} onClick={(event) => { event.preventDefault(); navigate('/'); }}><span className="brand-mark">n</span><span>nearwise<span className="brand-period">.</span></span></a>{link('/', '← Back to directory', 'auth-back')}</header>}<div className="page-content">{content}</div>{!authRoute && <footer className="app-footer"><span>© 2026 Nearwise</span><span>Closer places. Better days. <b>♥</b></span></footer>}</main>
     {toast && <div className="toast-message" role="status">✳ &nbsp;{toast}</div>}

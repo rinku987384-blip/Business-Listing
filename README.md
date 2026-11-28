@@ -30,6 +30,15 @@ After deployment, add the site to Google Search Console and submit `/sitemap.xml
 The initial PostgreSQL schema, indexes, starter categories, auth profile trigger, and Row Level Security policies are in
 [`supabase/migrations/20261002150000_initial_business_directory.sql`](./supabase/migrations/20261002150000_initial_business_directory.sql).
 
+### Google sign-in configuration
+
+1. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the Supabase project's API settings. Never put a Supabase `service_role` key in the frontend.
+2. In Supabase **Authentication → Providers**, enable Google and add the Google OAuth client ID and secret. In Google Cloud, use the Supabase callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) as the authorized redirect URI.
+3. In Supabase **Authentication → URL Configuration**, allow the local callback `http://localhost:5173/dashboard` and the production callback `https://nearwise-business-directory.onrender.com/dashboard`.
+4. Add the same two public Vite variables to the Render service's environment, then redeploy.
+
+The app restores Supabase sessions, starts Google OAuth, and signs users out. Email/password demo forms are still local-only.
+
 To install it in the Supabase project:
 
 1. Open the project's **SQL Editor**.
@@ -42,7 +51,7 @@ To install it in the Supabase project:
    where email = 'admin@example.com';
    ```
 
-The migration creates the database structure and access policies; it does not yet replace the app's local-storage/demo data flow with Supabase API calls. Supabase Auth is expected to own passwords; `profiles` is automatically populated when an Auth user is created.
+The migration creates the database structure and access policies. Business listings still use local storage and are not yet written to the shared Supabase database. Supabase Auth owns Google sessions; `profiles` is automatically populated when an Auth user is created.
 
 ## Notes
 
