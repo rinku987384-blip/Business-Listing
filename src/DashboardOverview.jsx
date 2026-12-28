@@ -16,7 +16,7 @@ const DashboardIcon = ({ name }) => {
   return <svg className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{shapes[name]}</svg>;
 };
 
-export default function DashboardOverview({ businesses, user, saved, search, setSearch, navigate, setDetailId, onToggleSaved }) {
+export default function DashboardOverview({ businesses, user, saved, search, setSearch, navigate, setDetailId, onToggleSaved, openBusiness }) {
   const ownedBusinesses = businesses.filter((business) => business.owner === user?.name);
   const savedBusinesses = businesses.filter((business) => saved.includes(business.id));
   const pendingCount = ownedBusinesses.filter((business) => business.status === 'Pending').length;
@@ -96,7 +96,7 @@ export default function DashboardOverview({ businesses, user, saved, search, set
 
     <section className="dashboard-section saved-section">
       <div className="section-title-row dashboard-title"><div><span className="section-label">KEEP CLOSE</span><h2>Your saved places</h2></div><button className="subtle-link" onClick={() => navigate('/businesses')}>Explore more <span>→</span></button></div>
-      {savedBusinesses.length ? <div className="directory-grid">{savedBusinesses.map((business) => <BusinessCard key={business.id} business={business} isSaved onToggleSaved={onToggleSaved} onView={(item) => { setDetailId(item.id); navigate(`/business/${item.id}`); }}/>)}</div> : <div className="dashboard-empty"><div className="empty-map"><DashboardIcon name="map"/></div><div><h3>No businesses saved yet</h3><p>Explore the directory and save a place to find it here.</p></div><button className="empty-action" onClick={() => navigate('/businesses')}>Browse businesses <span>→</span></button></div>}
+      {savedBusinesses.length ? <div className="directory-grid">{savedBusinesses.map((business) => <BusinessCard key={business.id} business={business} isSaved onToggleSaved={onToggleSaved} onView={openBusiness}/>)}</div> : <div className="dashboard-empty"><div className="empty-map"><DashboardIcon name="map"/></div><div><h3>No businesses saved yet</h3><p>Explore the directory and save a place to find it here.</p></div><button className="empty-action" onClick={() => navigate('/businesses')}>Browse businesses <span>→</span></button></div>}
     </section>
 
     <section className="dashboard-section listings-section">

@@ -5,6 +5,7 @@ import AdminPanel from './AdminPanel.jsx';
 import ProfilePage from './ProfilePage.jsx';
 import DashboardOverview from './DashboardOverview.jsx';
 import { supabase } from './supabaseClient.js';
+import { createBusinessSlug } from './businessRoutes.js';
 import './directory.css';
 import './directory-enhancements.css';
 
@@ -25,6 +26,7 @@ const popularCategories = [
   { name: 'IT Company', icon: '⌘' }, { name: 'School', icon: '▤' }, { name: 'Gym', icon: '🏋️' }, { name: 'Lawyer', icon: '⚖' },
 ];
 const storageKeys = { businesses: 'nearwise-businesses', user: 'nearwise-user', saved: 'nearwise-saved' };
+const adminEmail = 'rinku987384@gmail.com';
 const readStorage = (key, fallback) => { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } };
 const Icon = ({ name }) => {
   const paths = { home: <><path d="m3 10 9-7 9 7"/><path d="M5 9v11h14V9M9 20v-7h6v7"/></>, store: <><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M5 10v10h14V10M9 20v-6h6v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></>, user: <><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></>, plus: <><path d="M12 5v14M5 12h14"/></>, shield: <><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></>, heart: <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8l1.1 1.1L12 21l7.8-7.5 1.1-1.1a5.5 5.5 0 0 0-.1-7.8Z"/>, search: <><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.2 4.2"/></>, pin: <><path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.3"/></>, arrow: <><path d="M7 17 17 7M7 7h10v10"/></>, back: <><path d="m15 18-6-6 6-6"/><path d="M20 12H9"/></> };
@@ -35,7 +37,7 @@ export default function DirectoryApp() {
   const basePath = import.meta.env.BASE_URL === '/' ? '' : import.meta.env.BASE_URL.replace(/\/$/, '');
   const toAppHref = (path) => basePath ? `${basePath}/#${path}` : path;
   const getAppRoute = () => {
-    if (basePath && window.location.hash.startsWith('#/')) return window.location.hash.slice(1);
+    if (window.location.hash.startsWith('#/')) return window.location.hash.slice(1);
     const pathname = window.location.pathname;
     return basePath && pathname.startsWith(basePath) ? pathname.slice(basePath.length) || '/' : pathname;
   };
@@ -55,11 +57,22 @@ export default function DirectoryApp() {
   const [location, setLocation] = useState('');
   const [toast, setToast] = useState('');
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [detailId, setDetailId] = useState(() => Number(getAppRoute().split('/')[2]) || null);
+  const [detailId, setDetailId] = useState(() => {
+    const segment = getAppRoute().split('/')[2];
+    return /^\d+$/.test(segment || '') ? Number(segment) : null;
+  });
   const [adminStatus, setAdminStatus] = useState('All statuses');
 
   const navigate = (path) => { window.history.pushState({}, '', toAppHref(path)); setRoute(path); setMobileNavOpen(false); window.scrollTo(0, 0); };
-  React.useEffect(() => { const onPop = () => setRoute(getAppRoute()); window.addEventListener('popstate', onPop); return () => window.removeEventListener('popstate', onPop); }, []);
+  React.useEffect(() => {
+    const onRouteChange = () => setRoute(getAppRoute());
+    window.addEventListener('popstate', onRouteChange);
+    window.addEventListener('hashchange', onRouteChange);
+    return () => {
+      window.removeEventListener('popstate', onRouteChange);
+      window.removeEventListener('hashchange', onRouteChange);
+    };
+  }, []);
   React.useEffect(() => { localStorage.setItem(storageKeys.businesses, JSON.stringify(businesses)); }, [businesses]);
   React.useEffect(() => { localStorage.setItem(storageKeys.user, JSON.stringify(user)); }, [user]);
   React.useEffect(() => { localStorage.setItem(storageKeys.saved, JSON.stringify(saved)); }, [saved]);
@@ -119,6 +132,53 @@ export default function DirectoryApp() {
     });
     if (error) showToast(`Google sign-in failed: ${error.message}`);
   };
+  const handleEmailAuth = async (event, signup) => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    if (!supabase) {
+      showToast('Email login requires Supabase authentication configuration.');
+      return;
+    }
+    if (signup && data.get('password') !== data.get('confirmPassword')) {
+      form.elements.confirmPassword.setCustomValidity('Passwords do not match.');
+      form.reportValidity();
+      return;
+    }
+    const email = String(data.get('email') || '').trim();
+    const password = String(data.get('password') || '');
+    const { data: authData, error } = signup
+      ? await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            data: { full_name: String(data.get('name') || '').trim() },
+            emailRedirectTo: basePath
+              ? `${window.location.origin}${basePath}/#/dashboard`
+              : `${window.location.origin}/dashboard`,
+          },
+        })
+      : await supabase.auth.signInWithPassword({ email, password });
+    if (error) {
+      showToast(`${signup ? 'Account creation' : 'Login'} failed: ${error.message}`);
+      return;
+    }
+    if (signup && !authData.session) {
+      showToast('Account created. Confirm the email before signing in.');
+      navigate('/login');
+      return;
+    }
+    const authUser = authData.user || authData.session?.user;
+    if (authUser) {
+      setUser({
+        name: authUser.user_metadata?.full_name || authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'Neighbour',
+        email: authUser.email || '',
+        id: authUser.id,
+      });
+    }
+    navigate('/dashboard');
+    showToast(signup ? 'Account created.' : 'Logged in.');
+  };
   const handleLogout = async () => {
     if (supabase) {
       const { error } = await supabase.auth.signOut();
@@ -132,8 +192,18 @@ export default function DirectoryApp() {
     showToast('You have been logged out.');
   };
   const toggleSaved = (id) => setSaved((old) => old.includes(id) ? old.filter((value) => value !== id) : [...old, id]);
-  const currentBusiness = businesses.find((item) => item.id === detailId) || businesses[0];
+  const businessRouteSegment = route.split('/')[2] ? decodeURIComponent(route.split('/')[2]) : '';
+  const currentBusiness = businesses.find((item) => (
+    (/^\d+$/.test(businessRouteSegment) && item.id === Number(businessRouteSegment))
+    || createBusinessSlug(item.name) === businessRouteSegment.toLowerCase()
+  )) || businesses[0];
   const routeName = route.split('/').filter(Boolean)[0] || 'home';
+  const isAdmin = Boolean(
+    supabase
+    && user?.id
+    && user?.email
+    && user.email.trim().toLowerCase() === adminEmail
+  );
   const navItems = [
     { path: '/', label: 'Home', icon: 'home' },
     { path: '/businesses', label: 'Businesses', icon: 'store' },
@@ -141,14 +211,19 @@ export default function DirectoryApp() {
     { path: '/add-business', label: 'Add Business', icon: 'plus' },
     ...(user ? [
       { path: '/profile', label: 'Profile', icon: 'user' },
-      { path: '/admin', label: 'Admin Panel', icon: 'shield' },
+      ...(isAdmin ? [{ path: '/admin', label: 'Admin Panel', icon: 'shield' }] : []),
       { path: '/logout', label: 'Logout', icon: 'back' },
     ] : []),
   ];
   const navLink = (item) => <a href={toAppHref(item.path)} key={`${item.path}-${item.label}`} onClick={(event) => { event.preventDefault(); if (item.path === '/logout') handleLogout(); else navigate(item.path); }} className={`side-link ${routeName === (item.path === '/' ? 'home' : item.path.slice(1)) ? 'side-link-active' : ''}`}><Icon name={item.icon}/><span>{item.label}</span>{item.path === '/admin' && <span className="nav-badge">{businesses.filter((business) => business.status === 'Pending').length}</span>}</a>;
   const AccountRequiredPage = ({ area }) => <section className="content-section page-section account-required-page"><span className="section-label">MEMBER AREA</span><h1>Sign in to access your {area}.</h1><p>Sign in or create an account to manage your Nearwise details.</p><button className="primary-button" type="button" onClick={() => navigate('/login')}>Sign in <span>→</span></button></section>;
+  const AdminAccessDeniedPage = () => <section className="content-section page-section account-required-page"><span className="section-label">ADMIN ACCESS</span><h1>This area is restricted.</h1><p>The Admin Panel is available only to the account <b>{adminEmail}</b>.</p><button className="primary-button" type="button" onClick={() => navigate(user ? '/dashboard' : '/login')}>{user ? 'Go to dashboard' : 'Sign in'} <span>→</span></button></section>;
 
-  const directoryGrid = (list = filtered) => list.length ? <div className="directory-grid">{list.map((business) => <BusinessCard key={business.id} business={business} isSaved={saved.includes(business.id)} onToggleSaved={toggleSaved} onView={(item) => { setDetailId(item.id); navigate(`/business/${item.id}`); }}/>)}</div> : <div className="empty-panel"><span>⌕</span><h3>No businesses found</h3><p>Try another name or category to find what you’re looking for.</p></div>;
+  const openBusiness = (item) => {
+    setDetailId(item.id);
+    navigate(`/business/${createBusinessSlug(item.name)}`);
+  };
+  const directoryGrid = (list = filtered) => list.length ? <div className="directory-grid">{list.map((business) => <BusinessCard key={business.id} business={business} isSaved={saved.includes(business.id)} onToggleSaved={toggleSaved} onView={openBusiness}/>)}</div> : <div className="empty-panel"><span>⌕</span><h3>No businesses found</h3><p>Try another name or category to find what you’re looking for.</p></div>;
 
   const HomePage = () => <>
     <section className="welcome-hero"><div className="welcome-copy"><span className="eyebrow"><i/> LOCAL FINDS, RIGHT AROUND THE CORNER</span><h1>Find Local Businesses</h1><p>Search businesses, services &amp; places</p><div className="hero-search"><Icon name="search"/><input aria-label="Search businesses" placeholder="Search Business..." value={search} onChange={(event) => setSearch(event.target.value)}/><input className="location-input" aria-label="Location" placeholder="Location..." value={location} onChange={(event) => setLocation(event.target.value)}/><button onClick={() => navigate('/businesses')}>Search <span>→</span></button></div></div><div className="hero-art-panel"><div className="hero-sun"/><div className="hero-orbit orbit-a"/><div className="hero-orbit orbit-b"/><div className="hero-shop"><div className="shop-roof"/><div className="shop-sign">GOOD<br/>THINGS</div><div className="shop-door"/><div className="shop-window"/></div><div className="hero-note">✳ &nbsp;the local list</div><div className="hero-star">✦</div></div></section>
@@ -161,13 +236,13 @@ export default function DirectoryApp() {
 
   const BusinessDetailsPage = () => <section className="content-section page-section"><button className="back-link" onClick={() => navigate('/businesses')}><Icon name="back"/> Back to businesses</button><div className="detail-layout"><div><div className={`detail-cover art-${currentBusiness.tint || 'sage'}`}><span>{currentBusiness.emoji}</span><small>{currentBusiness.tag}</small></div><div className="detail-main"><span className="section-label">{currentBusiness.category.toUpperCase()}</span><h1>{currentBusiness.name}</h1><div className="detail-rating">★ {currentBusiness.rating} <span>({currentBusiness.reviews} neighbour reviews)</span> <i/> {currentBusiness.price}</div><p className="detail-description">{currentBusiness.description}</p><div className="detail-info"><div><span className="info-icon"><Icon name="pin"/></span><p><b>Find us</b><span>{currentBusiness.area}</span></p></div><div><span className="info-icon">◷</span><p><b>Today</b><span className={currentBusiness.open ? 'text-open' : ''}>{currentBusiness.open ? 'Open now · Closes at 8:00 pm' : 'Closed · Opens tomorrow at 9:00 am'}</span></p></div><div><span className="info-icon">☎</span><p><b>Say hello</b><span>{currentBusiness.phone}</span></p></div></div><div className="about-business"><h2>A little about us</h2><p>{currentBusiness.description} We’re proud to be part of this neighbourhood and can’t wait to welcome you.</p></div></div></div><aside className="detail-aside"><div className="aside-card"><span className="section-label">PLAN A VISIT</span><h3>Make a local day of it.</h3><p>Good places are even better when you know where to find them.</p><button className="primary-button full-button" onClick={() => showToast('Contact details copied to your clipboard list.')}>Contact business <Icon name="arrow"/></button><button className="outline-button full-button" onClick={() => toggleSaved(currentBusiness.id)}>{saved.includes(currentBusiness.id) ? '♥ Saved to your list' : '♡ Save this business'}</button></div><div className="aside-tip"><span>✳</span><p><b>Support local</b><br/>Every visit helps a neighbourhood business thrive.</p></div></aside></div></section>;
 
-  const AccountFormPage = ({ signup = false }) => <section className="auth-layout"><div className="auth-art"><div className="auth-art-content"><div className="auth-flower">✳</div><span className="section-label">YOUR NEIGHBOURHOOD ACCOUNT</span><h2>Closer places.<br/><em>Better days.</em></h2><p>Save local favourites and keep your business details close by.</p></div><span className="auth-art-foot">nearwise<span>.</span> — made for the love of local</span></div><div className="auth-form-side"><div className="auth-form-wrap"><span className="section-label">{signup ? 'JOIN NEARWISE' : 'WELCOME BACK'}</span><h1>{signup ? 'Create Account' : 'Login'}</h1><p>{signup ? 'Create an account to save places and manage your listings.' : 'Login to continue to your local business directory.'}</p><form className="form-stack" onSubmit={(event) => { event.preventDefault(); const form = event.currentTarget; const data = new FormData(form); if (signup && data.get('password') !== data.get('confirmPassword')) { form.elements.confirmPassword.setCustomValidity('Passwords do not match.'); form.reportValidity(); return; } setUser({ name: data.get('name') || 'Neighbour', email: data.get('email') }); navigate('/dashboard'); showToast(signup ? 'Account created.' : 'Logged in.'); }}>
+  const AccountFormPage = ({ signup = false }) => <section className="auth-layout"><div className="auth-art"><div className="auth-art-content"><div className="auth-flower">✳</div><span className="section-label">YOUR NEIGHBOURHOOD ACCOUNT</span><h2>Closer places.<br/><em>Better days.</em></h2><p>Save local favourites and keep your business details close by.</p></div><span className="auth-art-foot">nearwise<span>.</span> — made for the love of local</span></div><div className="auth-form-side"><div className="auth-form-wrap"><span className="section-label">{signup ? 'JOIN NEARWISE' : 'WELCOME BACK'}</span><h1>{signup ? 'Create Account' : 'Login'}</h1><p>{signup ? 'Create an account to save places and manage your listings.' : 'Login to continue to your local business directory.'}</p><button className="google-button full-button" type="button" onClick={signInWithGoogle}><span className="google-mark" aria-hidden="true">G</span>{signup ? 'Create account with Google' : 'Continue with Google'}</button>{!supabase && <div className="demo-note">Google sign-in needs Supabase setup in Render.</div>}<div className="auth-divider"><span>or use email</span></div><form className="form-stack" onSubmit={(event) => handleEmailAuth(event, signup)}>
     {signup && <label>Name<input name="name" required placeholder="Your name" autoComplete="name"/></label>}
     <label>Email<input name="email" type="email" required placeholder="you@example.com" autoComplete="email"/></label>
     <label>Password<input name="password" type="password" required minLength="6" placeholder="Enter password" autoComplete={signup ? 'new-password' : 'current-password'}/></label>
     {signup && <label>Confirm Password<input name="confirmPassword" type="password" required minLength="6" placeholder="Confirm password" autoComplete="new-password" onChange={(event) => event.currentTarget.setCustomValidity('')}/></label>}
     <button className="primary-button full-button" type="submit">{signup ? 'Create Account' : 'Login'} <span>→</span></button>
-  </form><div className="auth-switch">{signup ? <>Already have an account? {link('/login', 'Login')}</> : <>Don’t have an account? {link('/signup', 'Create Account')}</>}</div><div className="auth-switch">or continue with</div><button className="outline-button full-button" type="button" onClick={signInWithGoogle}>Continue with Google</button>{!supabase && <div className="demo-note">Google sign-in requires Supabase URL and public anon key configuration.</div>}</div></div></section>;
+  </form><div className="auth-switch">{signup ? <>Already have an account? {link('/login', 'Login')}</> : <>Don’t have an account? {link('/signup', 'Create Account')}</>}</div></div></div></section>;
 
   const ExpandedBusinessDetailsPage = () => {
     const services = currentBusiness.services || [currentBusiness.tag || currentBusiness.category];
@@ -202,10 +277,10 @@ export default function DirectoryApp() {
   else if (routeName === 'business') content = <ExpandedBusinessDetailsPage/>;
   else if (routeName === 'login') content = <AccountFormPage/>;
   else if (routeName === 'signup') content = <AccountFormPage signup/>;
-  else if (routeName === 'dashboard') content = user ? <DashboardOverview businesses={businesses} user={user} saved={saved} search={search} setSearch={setSearch} navigate={navigate} setDetailId={setDetailId} onToggleSaved={toggleSaved}/> : <AccountRequiredPage area="dashboard"/>;
-  else if (routeName === 'profile') content = user ? <ProfilePage user={user} onSave={(nextUser) => { setUser(nextUser); showToast('Profile updated.'); }} onLogout={handleLogout}/> : <AccountRequiredPage area="profile"/>;
+  else if (routeName === 'dashboard') content = user ? <DashboardOverview businesses={businesses} user={user} saved={saved} search={search} setSearch={setSearch} navigate={navigate} setDetailId={setDetailId} onToggleSaved={toggleSaved} openBusiness={openBusiness}/> : <AccountRequiredPage area="dashboard"/>;
+  else if (routeName === 'profile') content = user ? <ProfilePage user={user} onSave={(nextUser) => { setUser((currentUser) => ({ ...currentUser, name: nextUser.name, email: currentUser?.email || '' })); showToast('Profile updated.'); }} onLogout={handleLogout}/> : <AccountRequiredPage area="profile"/>;
   else if (routeName === 'add-business') content = <AddBusinessFormPage user={user} onBack={() => navigate('/dashboard')} onSubmit={(business) => { setBusinesses((items) => [business, ...items]); if (!user) setUser({ name: business.owner, email: business.email }); showToast('Business submitted for approval.'); navigate('/dashboard'); }}/>;
-  else if (routeName === 'admin') content = user ? <AdminPanel businesses={businesses} setBusinesses={setBusinesses} navigate={navigate} showToast={showToast}/> : <AccountRequiredPage area="admin panel"/>;
+  else if (routeName === 'admin') content = isAdmin ? <AdminPanel businesses={businesses} setBusinesses={setBusinesses} navigate={navigate} showToast={showToast}/> : <AdminAccessDeniedPage />;
   else content = <HomePage/>;
   const authRoute = routeName === 'login' || routeName === 'signup';
 

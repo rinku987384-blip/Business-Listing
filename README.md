@@ -21,7 +21,7 @@ After the first successful workflow run, the site will be available at
 
 The `render.yaml` Blueprint config creates a free Render static site, builds with `npm ci && npm run build`, and serves the Vite app with SPA route fallback.
 In Render, choose **New → Blueprint**, connect this GitHub repository, and apply the blueprint. The configured public URL is
-[`https://nearwise-business-directory.onrender.com/`](https://nearwise-business-directory.onrender.com/).
+[`https://business-listing.onrender.com/`](https://business-listing.onrender.com/).
 If Render assigns a different URL, update the canonical URL and sitemap in `index.html`, `public/robots.txt`, and `public/sitemap.xml`.
 After deployment, add the site to Google Search Console and submit `/sitemap.xml`; search indexing can take time.
 
@@ -34,7 +34,7 @@ The initial PostgreSQL schema, indexes, starter categories, auth profile trigger
 
 1. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` from the Supabase project's API settings. Never put a Supabase `service_role` key in the frontend.
 2. In Supabase **Authentication → Providers**, enable Google and add the Google OAuth client ID and secret. In Google Cloud, use the Supabase callback URL (`https://<project-ref>.supabase.co/auth/v1/callback`) as the authorized redirect URI.
-3. In Supabase **Authentication → URL Configuration**, allow the local callback `http://localhost:5173/dashboard` and the production callback `https://nearwise-business-directory.onrender.com/dashboard`.
+3. In Supabase **Authentication → URL Configuration**, allow the local callback `http://localhost:5173/dashboard` and the production callback `https://business-listing.onrender.com/dashboard`.
 4. Add the same two public Vite variables to the Render service's environment, then redeploy.
 
 The app restores Supabase sessions, starts Google OAuth, and signs users out. Email/password demo forms are still local-only.

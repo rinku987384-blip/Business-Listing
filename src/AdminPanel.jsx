@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createBusinessSlug } from './businessRoutes.js';
 
 const adminTabs = ['Dashboard', 'Users', 'Businesses', 'Categories'];
 const demoUsers = [
@@ -22,7 +23,10 @@ export default function AdminPanel({ businesses, setBusinesses, navigate, showTo
     setBusinesses((items) => items.filter((business) => business.id !== id));
     showToast('Business listing rejected.');
   };
-  const visitBusiness = (id) => navigate(`/business/${id}`);
+  const visitBusiness = (id) => {
+    const business = businesses.find((item) => item.id === id);
+    navigate(`/business/${createBusinessSlug(business?.name)}`);
+  };
 
   return <section className="content-section page-section admin-workspace">
     <div className="page-heading"><div><span className="section-label">ADMINISTRATION</span><h1>Admin Panel</h1><p>Manage businesses, users, and your local directory.</p></div><span className="admin-status"><i/> Admin workspace</span></div>
