@@ -35,7 +35,7 @@ const Icon = ({ name }) => {
 
 export default function DirectoryApp() {
   const basePath = import.meta.env.BASE_URL === '/' ? '' : import.meta.env.BASE_URL.replace(/\/$/, '');
-  const toAppHref = (path) => basePath ? `${basePath}/#${path}` : path;
+  const toAppHref = (path) => basePath ? `${basePath}/#${path}` : `/#${path}`;
   const getAppRoute = () => {
     if (window.location.hash.startsWith('#/')) return window.location.hash.slice(1);
     const pathname = window.location.pathname;
